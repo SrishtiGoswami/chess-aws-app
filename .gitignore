@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+node_modules/
+dist/
+coverage/
+.env*
+.DS_Store
+setup.sh
