@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - run: bash scripts/package.sh
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: "~1.13.0"

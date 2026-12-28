@@ -1,6 +1,6 @@
 # Chess on AWS
 
-Two-player chess (React, TypeScript, chess.js) hosted on S3 and CloudFront,
+Two-player chess (React, TypeScript, chess.js) served by an AWS Lambda function URL,
 provisioned with OpenTofu and deployed by GitHub Actions.
 
 ## Features
@@ -13,9 +13,10 @@ move history, board flip and saved games. Players share one screen.
 ```mermaid
 flowchart LR
   Dev[Developer] --> GH[GitHub Actions]
-  GH -- OIDC role --> AWS[OpenTofu and app upload]
-  AWS --> S3[(Private S3 bucket)]
-  User --> CF[CloudFront HTTPS] -- OAC --> S3
+  GH -- OIDC role --> AWS[OpenTofu]
+  AWS --> L[Lambda: built React files]
+  User -- HTTPS --> URL[Function URL] --> L
+  L --> CW[CloudWatch Logs]
 ```
 
 ## Dependencies
@@ -43,13 +44,14 @@ gh variable set AWS_PLAN_ROLE_ARN --body "$(tofu -chdir=infra/bootstrap output -
 gh variable set AWS_APPLY_ROLE_ARN --body "$(tofu -chdir=infra/bootstrap output -raw apply_role_arn)"
 ```
 After that, pull requests run tests and a plan. Merging to `main` applies the
-infrastructure, uploads the app and smoke-tests the URL (shown in the run summary).
+infrastructure, deploys the app and smoke-tests the URL (shown in the run summary).
 
 ## Teardown
 Run the **Destroy** workflow and type `destroy`. Bootstrap roles are removed
 separately with `tofu -chdir=infra/bootstrap destroy`.
 
 ## Security and limitations
-Private encrypted bucket, HTTPS only, short-lived OIDC credentials, separate
-plan and apply roles. Not included: custom domain, WAF, access logs, online
+HTTPS only, security headers, least-privilege execution role, short-lived OIDC credentials, separate
+plan and apply roles. CloudFront was planned but AWS blocks it on this account until it is verified.
+Not included: CDN, custom domain, WAF, online
 multiplayer and branch protection.

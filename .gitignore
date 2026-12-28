@@ -8,3 +8,6 @@ coverage/
 .env*
 .DS_Store
 setup.sh
+infra/build/
+infra/app.zip
+setup*.sh
