@@ -20,6 +20,11 @@ data "aws_subnets" "default" {
     name   = "default-for-az"
     values = ["true"]
   }
+
+  filter {
+    name   = "availability-zone"
+    values = ["${var.region}a"]
+  }
 }
 
 resource "aws_s3_bucket" "artifacts" {
