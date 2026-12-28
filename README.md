@@ -55,3 +55,12 @@ HTTPS only, security headers, least-privilege execution role, short-lived OIDC c
 plan and apply roles. CloudFront was planned but AWS blocks it on this account until it is verified.
 Not included: CDN, custom domain, WAF, online
 multiplayer and branch protection.
+
+## Live application
+https://jtnhodihwoglvkhswdutpwrq7a0sqama.lambda-url.ap-south-1.on.aws/
+
+## Repository layout
+- `app/`: React chess game and tests
+- `infra/`: OpenTofu (app stack and `bootstrap/`)
+- `scripts/`: Lambda packaging
+- `.github/workflows/`: CI/CD and destroy
