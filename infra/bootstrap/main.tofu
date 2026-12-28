@@ -8,13 +8,43 @@ locals {
   account_id       = data.aws_caller_identity.current.account_id
   state_bucket_arn = "arn:aws:s3:::tofu-state-${local.account_id}-${var.region}"
   state_key        = "assignment/terraform.tfstate"
-  site_bucket_arn  = "arn:aws:s3:::${var.name_prefix}-site-${local.account_id}-${var.region}"
-  cf_arn           = "arn:aws:cloudfront::${local.account_id}"
+  function_arn     = "arn:aws:lambda:${var.region}:${local.account_id}:function:${var.name_prefix}-web"
+  logs_arn         = "arn:aws:logs:${var.region}:${local.account_id}:log-group"
+  log_group_arn    = "${local.logs_arn}:/aws/lambda/${var.name_prefix}-web"
 
   roles = {
     plan  = "${var.github_subject_prefix}:pull_request"
     apply = "${var.github_subject_prefix}:ref:refs/heads/main"
   }
+}
+
+data "aws_iam_policy_document" "lambda_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "lambda" {
+  name               = "${var.name_prefix}-lambda"
+  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+}
+
+data "aws_iam_policy_document" "lambda_logs" {
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${local.log_group_arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda" {
+  name   = "${var.name_prefix}-logs"
+  role   = aws_iam_role.lambda.id
+  policy = data.aws_iam_policy_document.lambda_logs.json
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -68,42 +98,21 @@ data "aws_iam_policy_document" "read" {
   }
 
   statement {
-    sid = "SiteBucketRead"
-    actions = [
-      "s3:ListBucket",
-      "s3:ListTagsForResource",
-      "s3:GetBucket*",
-      "s3:GetAccelerateConfiguration",
-      "s3:GetEncryptionConfiguration",
-      "s3:GetLifecycleConfiguration",
-      "s3:GetReplicationConfiguration",
-    ]
-    resources = [local.site_bucket_arn]
+    sid       = "LambdaRead"
+    actions   = ["lambda:Get*", "lambda:List*"]
+    resources = [local.function_arn]
   }
 
   statement {
-    sid = "CloudFrontRead"
-    actions = [
-      "cloudfront:GetDistribution",
-      "cloudfront:GetDistributionConfig",
-      "cloudfront:GetOriginAccessControl",
-      "cloudfront:ListTagsForResource",
-    ]
-    resources = [
-      "${local.cf_arn}:distribution/*",
-      "${local.cf_arn}:origin-access-control/*",
-    ]
+    sid       = "LogsDescribe"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["${local.logs_arn}:*"]
   }
 
   statement {
-    sid = "CloudFrontManagedPolicies"
-    actions = [
-      "cloudfront:ListCachePolicies",
-      "cloudfront:GetCachePolicy",
-      "cloudfront:ListResponseHeadersPolicies",
-      "cloudfront:GetResponseHeadersPolicy",
-    ]
-    resources = ["*"]
+    sid       = "LogsTagsRead"
+    actions   = ["logs:ListTagsForResource"]
+    resources = [local.log_group_arn]
   }
 }
 
@@ -117,71 +126,46 @@ data "aws_iam_policy_document" "apply" {
   }
 
   statement {
-    sid = "SiteBucketWrite"
+    sid = "LambdaWrite"
     actions = [
-      "s3:CreateBucket",
-      "s3:DeleteBucket",
-      "s3:PutBucketPolicy",
-      "s3:DeleteBucketPolicy",
-      "s3:PutBucketPublicAccessBlock",
-      "s3:PutBucketOwnershipControls",
-      "s3:PutBucketVersioning",
-      "s3:PutBucketTagging",
-      "s3:PutEncryptionConfiguration",
-      "s3:PutLifecycleConfiguration",
-      "s3:TagResource",
-      "s3:UntagResource",
-      "s3:ListBucketVersions",
+      "lambda:CreateFunction",
+      "lambda:DeleteFunction",
+      "lambda:UpdateFunctionCode",
+      "lambda:UpdateFunctionConfiguration",
+      "lambda:CreateFunctionUrlConfig",
+      "lambda:UpdateFunctionUrlConfig",
+      "lambda:DeleteFunctionUrlConfig",
+      "lambda:AddPermission",
+      "lambda:RemovePermission",
+      "lambda:TagResource",
+      "lambda:UntagResource",
     ]
-    resources = [local.site_bucket_arn]
+    resources = [local.function_arn]
   }
 
   statement {
-    sid = "SiteObjects"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
-    ]
-    resources = ["${local.site_bucket_arn}/*"]
-  }
-
-  statement {
-    sid = "CloudFrontCreate"
-    actions = [
-      "cloudfront:CreateDistribution",
-      "cloudfront:TagResource",
-      "cloudfront:UntagResource",
-      "cloudfront:GetInvalidation",
-    ]
-    resources = ["${local.cf_arn}:distribution/*"]
-  }
-
-  statement {
-    sid = "CloudFrontChangeOwnDistribution"
-    actions = [
-      "cloudfront:UpdateDistribution",
-      "cloudfront:DeleteDistribution",
-      "cloudfront:CreateInvalidation",
-    ]
-    resources = ["${local.cf_arn}:distribution/*"]
+    sid       = "PassLambdaRole"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.lambda.arn]
 
     condition {
       test     = "StringEquals"
-      variable = "aws:ResourceTag/Project"
-      values   = [var.name_prefix]
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
     }
   }
 
   statement {
-    sid = "CloudFrontOriginAccess"
+    sid = "LogsWrite"
     actions = [
-      "cloudfront:CreateOriginAccessControl",
-      "cloudfront:UpdateOriginAccessControl",
-      "cloudfront:DeleteOriginAccessControl",
+      "logs:CreateLogGroup",
+      "logs:DeleteLogGroup",
+      "logs:PutRetentionPolicy",
+      "logs:DeleteRetentionPolicy",
+      "logs:TagResource",
+      "logs:UntagResource",
     ]
-    resources = ["${local.cf_arn}:origin-access-control/*"]
+    resources = [local.log_group_arn, "${local.log_group_arn}:*"]
   }
 }
 

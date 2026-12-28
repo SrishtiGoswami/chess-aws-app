@@ -45,6 +45,11 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: dist
+          path: app/dist
+      - run: bash scripts/package.sh
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: "~1.13.0"
@@ -70,6 +75,11 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: dist
+          path: app/dist
+      - run: bash scripts/package.sh
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_version: "~1.13.0"
@@ -81,24 +91,10 @@ jobs:
           mask-aws-account-id: true
       - run: tofu -chdir=infra init -input=false -backend-config="bucket=$STATE_BUCKET"
       - run: tofu -chdir=infra apply -input=false -auto-approve
-      - uses: actions/download-artifact@v5
-        with:
-          name: dist
-          path: dist
-      - name: Upload app
-        run: |
-          BUCKET=$(tofu -chdir=infra output -raw site_bucket_name)
-          aws s3 sync dist/assets "s3://$BUCKET/assets" --delete \
-            --cache-control "public,max-age=31536000,immutable"
-          aws s3 sync dist "s3://$BUCKET" --delete --exclude "assets/*" \
-            --cache-control "no-cache"
-          aws cloudfront create-invalidation \
-            --distribution-id "$(tofu -chdir=infra output -raw distribution_id)" \
-            --paths "/*"
       - name: Smoke test
         run: |
           URL=$(tofu -chdir=infra output -raw site_url)
-          curl --fail --silent --show-error --retry 10 --retry-delay 15 \
+          curl --fail --silent --show-error --retry 6 --retry-delay 10 \
             --retry-all-errors "$URL" -o page.html
           grep -q 'id="root"' page.html
           echo "Live at $URL" >> "$GITHUB_STEP_SUMMARY"

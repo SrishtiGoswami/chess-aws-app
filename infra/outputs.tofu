@@ -1,14 +1,9 @@
-output "site_bucket_name" {
-  description = "Bucket holding the built app"
-  value       = aws_s3_bucket.site.id
-}
-
-output "distribution_id" {
-  description = "CloudFront distribution ID"
-  value       = aws_cloudfront_distribution.site.id
+output "function_name" {
+  description = "Lambda function serving the app"
+  value       = aws_lambda_function.app.function_name
 }
 
 output "site_url" {
   description = "Public URL of the app"
-  value       = "https://${aws_cloudfront_distribution.site.domain_name}"
+  value       = aws_lambda_function_url.app.function_url
 }
